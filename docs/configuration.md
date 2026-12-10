@@ -283,7 +283,11 @@ targets after load. When forcing `tunnel` into a target that has no
 
 ### SSH-agent authentication (opt-in)
 
-Omitting `agent_path` preserves existing authentication and key fallback behavior.
+Omitting `agent_path` preserves existing authentication and key fallback behavior:
+every key of the agent in `SSH_AUTH_SOCK` is offered before the route's key files. With
+many keys in the agent a server can refuse the login with "Too many authentication
+failures" before the right key is tried. Set `IdentitiesOnly yes` for the host in the SSH
+configuration to offer only agent keys that match the route's `IdentityFile` entries.
 Agent support uses the SSH-agent protocol, not a GCR-specific API. OpenSSH
 `ssh-agent`, GCR and compatible agents can supply keys, subject to their key
 support and unlock/confirmation policies. To check the current shell's agent:

@@ -37,6 +37,25 @@ def public_identity(path: str) -> asyncssh.SSHKey | None:
     return None
 
 
+def agent_options(
+    client_keys: list[str] | None, *, agent_path: str | None, identities_only: bool
+) -> dict:
+    """AsyncSSH's agent arguments for keys from :func:`authentication_keys`.
+
+    An explicitly selected agent was already queried, so AsyncSSH must not ask it again.
+    Otherwise AsyncSSH offers every key of ``SSH_AUTH_SOCK`` before the key files, and a
+    server may refuse the login (MaxAuthTries) before the right one is tried.
+    ``IdentitiesOnly`` limits it to the configured identities.
+    """
+    if agent_path is not None:
+        return {"agent_path": None, "agent_forwarding": False}
+    if not identities_only or not client_keys:
+        return {}
+    identities = [key for path in client_keys if (key := public_identity(path)) is not None]
+    # An empty list would mean "no restriction" to AsyncSSH.
+    return {"agent_identities": identities} if identities else {"agent_path": None}
+
+
 @asynccontextmanager
 async def authentication_keys(
     identity_files: list[str] | tuple[str, ...],

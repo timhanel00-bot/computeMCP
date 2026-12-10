@@ -26,7 +26,7 @@ from typing import Awaitable, Protocol
 import asyncssh
 
 from .config import TargetConfig, container_login_user
-from .ssh_auth import AgentError, authentication_keys
+from .ssh_auth import AgentError, agent_options, authentication_keys
 
 log = logging.getLogger("compute_mcp.ssh")
 
@@ -138,7 +138,7 @@ async def connect_ssh(
                 client_keys=keys,
                 passphrase=passphrase,
                 connect_timeout=connect_timeout,
-                **({"agent_path": None, "agent_forwarding": False} if agent_path is not None else {}),
+                **agent_options(keys, agent_path=agent_path, identities_only=identities_only),
                 **kwargs,
             )
     except AgentError as exc:

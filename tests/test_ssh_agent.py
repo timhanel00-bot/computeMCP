@@ -68,8 +68,11 @@ def agent(tmp_path, monkeypatch):
 
 
 @asynccontextmanager
-async def login_server(key):
-    """Accept one client key and provide a real server host key."""
+async def login_server(key, offered=None):
+    """Accept one client key and provide a real server host key.
+
+    The public keys a client offers are appended to ``offered``.
+    """
 
     class Server(asyncssh.SSHServer):
         def begin_auth(self, username):
@@ -78,8 +81,10 @@ async def login_server(key):
         def public_key_auth_supported(self):
             return True
 
-        def validate_public_key(self, username, offered):
-            return offered.public_data == key.public_data
+        def validate_public_key(self, username, candidate):
+            if offered is not None:
+                offered.append(candidate.public_data)
+            return candidate.public_data == key.public_data
 
         def connection_requested(self, dest_host, dest_port, orig_host, orig_port):
             return dest_host == LOCALHOST
@@ -355,6 +360,54 @@ async def test_missing_private_file_is_not_a_network_failure(tmp_path):
             name="test",
             client_keys=[str(tmp_path / "missing")],
         )
+
+
+@pytest.mark.parametrize("identities_only", [False, True])
+@pytest.mark.parametrize("source", ["file", "agent"])
+async def test_identities_only_hides_other_agent_keys_without_agent_path(
+    agent, tmp_path, source, identities_only
+):
+    """The wanted key is offered first, so a low MaxAuthTries cannot end the login."""
+    _, add, command = agent
+    others = [add(f"other{i}")[0] for i in range(3)]
+    wanted = tmp_path / "wanted"
+    key = asyncssh.generate_private_key("ssh-ed25519")
+    wanted.write_bytes(key.export_private_key())
+    wanted.chmod(0o600)
+    if source == "agent":
+        command(str(wanted))
+    offered = []
+    async with login_server(key, offered) as (port, host_key):
+        conn = await route_connection(
+            port,
+            client_keys=[str(wanted)],
+            agent_path=None,
+            identities_only=identities_only,
+            host_key_sha256=host_key.get_fingerprint(),
+        )
+        async with conn:
+            assert not conn.is_closed()
+    foreign = [k for k in offered if k != key.public_data]
+    expected = [] if identities_only else [k.public_data for k in others]
+    assert foreign == expected
+    assert key.public_data in offered
+
+
+async def test_identities_only_without_a_readable_identity_skips_the_agent(tmp_path, monkeypatch):
+    async def capture(*args, **kwargs):
+        return kwargs
+
+    monkeypatch.setattr(asyncssh, "connect", capture)
+    unreadable = tmp_path / "key"
+    unreadable.write_text("not a key")
+    options = await connect_ssh(
+        LOCALHOST,
+        port=TEST_PORT,
+        name="test",
+        client_keys=[str(unreadable)],
+        identities_only=True,
+    )
+    assert options["agent_path"] is None and "agent_identities" not in options
 
 
 @pytest.mark.parametrize("with_key", [False, True])
