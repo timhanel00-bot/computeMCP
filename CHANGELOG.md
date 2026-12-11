@@ -6,6 +6,17 @@ semantic versioning.
 
 ## [Unreleased]
 
+### Added
+
+- `cpus` and `memory` in `[targets.X.container]` and in environments limit a
+  Docker container, with `0` for no limit. Until now it always got one core and
+  20 GiB. A changed value reaches an existing container at its next start.
+
+### Changed
+
+- The sshd of a Docker container accepts 100 sessions per connection instead of
+  10. All clients of a container share one connection.
+
 ### Fixed
 
 - A route host whose SSH alias names no usable `IdentityFile` is reached with
